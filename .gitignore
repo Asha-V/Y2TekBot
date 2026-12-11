@@ -221,3 +221,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Generated data files
+data/*
+!data/.gitkeep
+
+# Python environment
+venv/
+__pycache__/
+*.pyc
+
+# Machine learning models
+models/
+
+# Local databases
+*.db
+
+# Environment variables
+.env
