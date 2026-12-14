@@ -1,8 +1,10 @@
-pandas
 numpy
+pandas
 requests
 python-dotenv
 sqlalchemy
-pyspark
+duckdb
+pyarrow
 scikit-learn
 matplotlib
+joblib

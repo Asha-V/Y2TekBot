@@ -1,79 +1,70 @@
 
 import os
 import sqlite3
-import duckdb
+import pandas as pd
 
-gold_path = "data/gold/bitcoin_daily_summary/*.parquet"
-database_path = "data/gold/y2tekbot.db"
+# Project paths
+GOLD_PATH = "data/gold/bitcoin_daily_summary"
+DB_FOLDER = "data/database"
+DB_PATH = os.path.join(DB_FOLDER, "y2tekbot.db")
 
-# Read Gold Parquet data using DuckDB
-duckdb_connection = duckdb.connect()
+def load_gold_to_sqlite():
 
-rows = duckdb_connection.execute("""
-    SELECT
-        trading_date,
-        total_records,
-        average_open_price,
-        average_close_price,
-        highest_price,
-        lowest_price,
-        total_volume,
-        total_trades,
-        total_quote_volume
-    FROM read_parquet(?)
-    ORDER BY trading_date
-""", [gold_path]).fetchall()
+    print("Starting Gold to SQLite loading...")
 
-print("Records read from Gold Parquet:", len(rows))
+    # Create database directory
+    os.makedirs(DB_FOLDER, exist_ok=True)
 
-duckdb_connection.close()
+    # Read Gold Parquet data
+    gold_df = pd.read_parquet(GOLD_PATH)
 
-# Create SQLite database
-os.makedirs("data/gold", exist_ok=True)
+    print(f"Gold records read: {len(gold_df)}")
 
-connection = sqlite3.connect(database_path)
-cursor = connection.cursor()
+    # Connect to SQLite database
+    connection = sqlite3.connect(DB_PATH)
 
-cursor.execute("""
-CREATE TABLE IF NOT EXISTS bitcoin_daily_summary (
-    trading_date TEXT PRIMARY KEY,
-    total_records INTEGER,
-    average_open_price REAL,
-    average_close_price REAL,
-    highest_price REAL,
-    lowest_price REAL,
-    total_volume REAL,
-    total_trades INTEGER,
-    total_quote_volume REAL
-)
-""")
+    try:
+        # Load Gold data into SQLite
+        gold_df.to_sql(
+            name="bitcoin_daily_summary",
+            con=connection,
+            if_exists="replace",
+            index=False
+        )
 
-# Load records into SQLite
-cursor.executemany("""
-INSERT OR REPLACE INTO bitcoin_daily_summary
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-""", [
-    (str(row[0]), *row[1:])
-    for row in rows
-])
+        print("Gold data loaded successfully into SQLite!")
 
-connection.commit()
+        # Validate loaded records
+        cursor = connection.cursor()
 
-# Verify loaded data
-cursor.execute("SELECT COUNT(*) FROM bitcoin_daily_summary")
-print("Records loaded into SQLite:", cursor.fetchone()[0])
+        cursor.execute(
+            "SELECT COUNT(*) FROM bitcoin_daily_summary"
+        )
 
-cursor.execute("""
-SELECT trading_date, average_close_price, total_volume
-FROM bitcoin_daily_summary
-ORDER BY trading_date
-""")
+        count = cursor.fetchone()[0]
 
-print("\nBitcoin Daily Summary:")
-for record in cursor.fetchall():
-    print(record)
+        print(f"SQLite record count: {count}")
 
-connection.close()
+        # Display sample records
+        cursor.execute("""
+            SELECT *
+            FROM bitcoin_daily_summary
+            ORDER BY trading_date
+            LIMIT 5
+        """)
 
-print("\nGold data successfully loaded into SQLite!")
+        rows = cursor.fetchall()
 
+        print("\nFirst 5 records:")
+
+        for row in rows:
+            print(row)
+
+    finally:
+        connection.close()
+
+    print("\nSQLite loading completed!")
+
+
+if __name__ == "__main__":
+    load_gold_to_sqlite()

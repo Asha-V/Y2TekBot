@@ -1,128 +1,107 @@
 
-import os
 import json
+from pathlib import Path
 
-from pyspark.sql import SparkSession
-from pyspark.sql.functions import (
-    col,
-    from_unixtime,
-    to_timestamp,
-    round as spark_round
-)
-from pyspark.sql.types import (
-    StructType,
-    StructField,
-    LongType,
-    StringType
-)
+import pandas as pd
 
-# 1. Create Spark session
-spark = (
-    SparkSession.builder
-    .appName("Y2TekBot_Bitcoin_Silver_Transformation")
-    .master("local[*]")
-    .getOrCreate()
-)
+# Project paths
+RAW_FOLDER = Path("data/raw")
+SILVER_FOLDER = Path("data/processed/bitcoin_silver")
+SILVER_FILE = SILVER_FOLDER / "bitcoin_silver.parquet"
 
-spark.sparkContext.setLogLevel("ERROR")
+# Binance Kline column names
+COLUMNS = [
+    "open_time",
+    "open_price",
+    "high_price",
+    "low_price",
+    "close_price",
+    "volume",
+    "close_time",
+    "quote_volume",
+    "number_of_trades",
+    "taker_buy_base_volume",
+    "taker_buy_quote_volume",
+    "ignore"
+]
 
-# 2. Define source and target paths
-raw_file = "data/raw/bitcoin_raw_20261211_102511.json"
-silver_path = "data/processed/bitcoin_silver"
+print("Starting Pandas Silver transformation...")
 
-# 3. Define Binance data schema
-schema = StructType([
-    StructField("open_time", LongType(), True),
-    StructField("open", StringType(), True),
-    StructField("high", StringType(), True),
-    StructField("low", StringType(), True),
-    StructField("close", StringType(), True),
-    StructField("volume", StringType(), True),
-    StructField("close_time", LongType(), True),
-    StructField("quote_volume", StringType(), True),
-    StructField("number_of_trades", LongType(), True),
-    StructField("taker_buy_base_volume", StringType(), True),
-    StructField("taker_buy_quote_volume", StringType(), True),
-    StructField("ignore", StringType(), True)
-])
+# Read all raw JSON files
+dataframes = []
 
-# 4. Read JSON using Python
-with open(raw_file, "r") as file:
-    raw_data = json.load(file)
+for file in sorted(RAW_FOLDER.glob("*.json")):
+    print(f"Reading: {file.name}")
 
-print("Records loaded from JSON:", len(raw_data))
+    with open(file, "r", encoding="utf-8") as f:
+        records = json.load(f)
 
-# 5. Create Spark DataFrame from nested arrays
-raw_df = spark.createDataFrame(raw_data, schema=schema)
+    temp_df = pd.DataFrame(records, columns=COLUMNS)
+    dataframes.append(temp_df)
 
-print("Raw record count:", raw_df.count())
+if not dataframes:
+    raise FileNotFoundError("No raw JSON files found.")
 
-# 6. Convert columns to correct data types
-silver_df = raw_df.select(
-    (col("open_time") / 1000).cast("long").alias("open_timestamp"),
-    col("open").cast("double").alias("open_price"),
-    col("high").cast("double").alias("high_price"),
-    col("low").cast("double").alias("low_price"),
-    col("close").cast("double").alias("close_price"),
-    col("volume").cast("double").alias("volume"),
-    (col("close_time") / 1000).cast("long").alias("close_timestamp"),
-    col("quote_volume").cast("double").alias("quote_volume"),
-    col("number_of_trades").cast("long").alias("number_of_trades"),
-    col("taker_buy_base_volume").cast("double").alias("taker_buy_base_volume"),
-    col("taker_buy_quote_volume").cast("double").alias("taker_buy_quote_volume")
+# Combine all raw records
+df = pd.concat(dataframes, ignore_index=True)
+
+print(f"Total raw records: {len(df)}")
+
+# Remove duplicates
+df = df.drop_duplicates(subset=["open_time"])
+
+# Convert timestamps
+df["open_time"] = pd.to_datetime(
+    df["open_time"], unit="ms", utc=True
 )
 
-# 7. Convert timestamps
-silver_df = (
-    silver_df
-    .withColumn(
-        "open_time",
-        to_timestamp(from_unixtime(col("open_timestamp")))
-    )
-    .withColumn(
-        "close_time",
-        to_timestamp(from_unixtime(col("close_timestamp")))
-    )
-    .drop("open_timestamp", "close_timestamp")
+df["close_time"] = pd.to_datetime(
+    df["close_time"], unit="ms", utc=True
 )
 
-# 8. Data quality checks
-silver_df = silver_df.dropna(
-    subset=[
-        "open_time",
-        "open_price",
-        "high_price",
-        "low_price",
-        "close_price",
-        "volume"
-    ]
+# Convert numeric columns
+numeric_columns = [
+    "open_price",
+    "high_price",
+    "low_price",
+    "close_price",
+    "volume",
+    "quote_volume",
+    "number_of_trades",
+    "taker_buy_base_volume",
+    "taker_buy_quote_volume"
+]
+
+for column in numeric_columns:
+    df[column] = pd.to_numeric(df[column], errors="coerce")
+
+# Remove invalid records
+df = df.dropna(
+    subset=["open_time", "close_time"] + numeric_columns
 )
 
-silver_df = silver_df.filter(
-    (col("open_price") > 0) &
-    (col("high_price") >= col("low_price")) &
-    (col("volume") >= 0)
-)
+# Sort chronologically
+df = df.sort_values("open_time").reset_index(drop=True)
 
-# 9. Round prices
-silver_df = (
-    silver_df
-    .withColumn("open_price", spark_round(col("open_price"), 2))
-    .withColumn("high_price", spark_round(col("high_price"), 2))
-    .withColumn("low_price", spark_round(col("low_price"), 2))
-    .withColumn("close_price", spark_round(col("close_price"), 2))
-)
+# Remove unused Binance field
+df = df.drop(columns=["ignore"])
 
-# 10. Save Silver data as Parquet
-os.makedirs("data/processed", exist_ok=True)
+# Validate data
+if (df["close_price"] <= 0).any():
+    raise ValueError("Invalid closing prices found.")
 
-silver_df.write.mode("overwrite").parquet(silver_path)
+# Save Silver Parquet
+SILVER_FOLDER.mkdir(parents=True, exist_ok=True)
 
-# 11. Display results
-print("Silver transformation completed!")
-print("Clean record count:", silver_df.count())
+df.to_parquet(SILVER_FILE, index=False)
 
-silver_df.show(10, truncate=False)
+print("\nSilver transformation completed!")
+print(f"Silver records: {len(df)}")
+print(f"Silver columns: {len(df.columns)}")
+print(f"Output file: {SILVER_FILE}")
 
-# 12. Stop Spark
-spark.stop()
+print("\nSilver schema:")
+print(df.dtypes)
+
+print("\nFirst five records:")
+print(df.head())

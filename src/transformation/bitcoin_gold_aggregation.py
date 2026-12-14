@@ -1,70 +1,59 @@
 
-import os
+from pathlib import Path
+import pandas as pd
 
-from pyspark.sql import SparkSession
-from pyspark.sql.functions import (
-    col,
-    avg,
-    max,
-    min,
-    sum,
-    count,
-    round as spark_round,
-    to_date
+SILVER_FILE = Path("data/processed/bitcoin_silver/bitcoin_silver.parquet")
+GOLD_FOLDER = Path("data/gold/bitcoin_daily_summary")
+GOLD_FILE = GOLD_FOLDER / "bitcoin_daily_summary.parquet"
+
+print("Starting Pandas Gold aggregation...")
+
+# 1. Read Silver data
+silver_df = pd.read_parquet(SILVER_FILE)
+
+print("Silver record count:", len(silver_df))
+
+# 2. Create daily trading date
+silver_df["trading_date"] = (
+    pd.to_datetime(silver_df["open_time"], utc=True)
+    .dt.date
 )
 
-# 1. Create Spark session
-spark = (
-    SparkSession.builder
-    .appName("Y2TekBot_Bitcoin_Gold_Aggregation")
-    .master("local[*]")
-    .getOrCreate()
-)
-
-spark.sparkContext.setLogLevel("ERROR")
-
-# 2. Define source and target paths
-silver_path = "data/processed/bitcoin_silver"
-gold_path = "data/gold/bitcoin_daily_summary"
-
-# 3. Read Silver Parquet data
-silver_df = spark.read.parquet(silver_path)
-
-print("Silver record count:", silver_df.count())
-
-# 4. Create daily trading date
-silver_df = silver_df.withColumn(
-    "trading_date",
-    to_date(col("open_time"))
-)
-
-# 5. Calculate daily Gold metrics
+# 3. Calculate daily Gold metrics
 gold_df = (
     silver_df
-    .groupBy("trading_date")
+    .groupby("trading_date", as_index=False)
     .agg(
-        count("*").alias("total_records"),
-        spark_round(avg("open_price"), 2).alias("average_open_price"),
-        spark_round(avg("close_price"), 2).alias("average_close_price"),
-        spark_round(max("high_price"), 2).alias("highest_price"),
-        spark_round(min("low_price"), 2).alias("lowest_price"),
-        spark_round(sum("volume"), 4).alias("total_volume"),
-        sum("number_of_trades").alias("total_trades"),
-        spark_round(sum("quote_volume"), 2).alias("total_quote_volume")
+        total_records=("close_price", "count"),
+        average_open_price=("open_price", "mean"),
+        average_close_price=("close_price", "mean"),
+        highest_price=("high_price", "max"),
+        lowest_price=("low_price", "min"),
+        total_volume=("volume", "sum"),
+        total_trades=("number_of_trades", "sum"),
+        total_quote_volume=("quote_volume", "sum")
     )
-    .orderBy("trading_date")
 )
 
-# 6. Save Gold data as Parquet
-os.makedirs("data/gold", exist_ok=True)
+# 4. Apply rounding
+gold_df["average_open_price"] = gold_df["average_open_price"].round(2)
+gold_df["average_close_price"] = gold_df["average_close_price"].round(2)
+gold_df["highest_price"] = gold_df["highest_price"].round(2)
+gold_df["lowest_price"] = gold_df["lowest_price"].round(2)
+gold_df["total_volume"] = gold_df["total_volume"].round(4)
+gold_df["total_quote_volume"] = gold_df["total_quote_volume"].round(2)
 
-gold_df.write.mode("overwrite").parquet(gold_path)
+# 5. Sort by trading date
+gold_df = gold_df.sort_values("trading_date").reset_index(drop=True)
 
-# 7. Display Gold results
-print("Gold aggregation completed!")
-print("Gold record count:", gold_df.count())
+# 6. Save Gold Parquet
+GOLD_FOLDER.mkdir(parents=True, exist_ok=True)
+gold_df.to_parquet(GOLD_FILE, index=False)
 
-gold_df.show(20, truncate=False)
-
-# 8. Stop Spark
-spark.stop()
+# 7. Display results
+print("\nGold aggregation completed!")
+print("Gold record count:", len(gold_df))
+print("\nGold columns:")
+print(gold_df.columns.tolist())
+print("\nFirst 20 records:")
+print(gold_df.head(20).to_string(index=False))

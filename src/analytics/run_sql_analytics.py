@@ -1,7 +1,7 @@
-
+﻿
 import sqlite3
 
-database_path = "data/gold/y2tekbot.db"
+database_path = "data/database/y2tekbot.db"
 sql_file_path = "sql/bitcoin_analytics.sql"
 
 # Connect to SQLite database
