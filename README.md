@@ -1,98 +1,138 @@
-# Y2TekBot
-AI-Based Crypto Bot Trading Platform
 # Y2TekBot – AI-Based Crypto Market Data Engineering Platform
 
 ## Project Overview
 
-Y2TekBot is an end-to-end data engineering and analytics project that collects Bitcoin market data, processes it using PySpark, stores it in a Bronze-Silver-Gold architecture, and generates business insights using SQL.
+Y2TekBot is an end-to-end data engineering and machine learning project that collects Bitcoin market data from the Binance Public API, processes it through a Bronze-Silver-Gold architecture, stores analytical data in SQLite, and predicts Bitcoin prices using Machine Learning.
 
-The project also aims to integrate Machine Learning to predict Bitcoin prices based on historical market data.
+The project also includes an interactive Power BI dashboard for visualizing actual prices, predicted prices, prediction errors, and model performance.
 
 ## Technologies Used
 
 - **Programming:** Python
-- **Data Processing:** PySpark, Pandas, NumPy
+- **Data Processing:** Pandas, NumPy
 - **Data Ingestion:** Binance Public API, Requests
 - **Storage:** JSON, Parquet, SQLite
-- **Query Engines:** DuckDB, SQLite
-- **Machine Learning:** Scikit-learn
+- **Machine Learning:** Scikit-learn, Random Forest Regressor
+- **Analytics:** SQL, SQLite
+- **Visualization:** Microsoft Power BI
 - **Version Control:** Git, GitHub
-- **Analytics:** SQL, Power BI (planned)
 
 ## Architecture
 
 ```text
-Binance Public API
-        |
-        v
-Bronze Layer
-(Raw JSON Data)
-        |
-        v
-Silver Layer
-(PySpark Data Cleaning)
-        |
-        v
-Gold Layer
-(PySpark Daily Aggregations)
-        |
-        v
-DuckDB + SQLite
-(SQL Analytics)
-        |
-        v
-Machine Learning
-(Bitcoin Price Prediction - Planned)
-        |
-        v
-Power BI Dashboard - Planned
+             Binance Public API
+                     |
+                     v
+             Bronze Layer
+                Raw JSON
+                     |
+                     v
+             Silver Layer
+          Data Cleaning and Processing
+                Pandas
+                     |
+                     v
+              Gold Layer
+          Daily Market Aggregations
+                Parquet
+                     |
+                     v
+              SQLite Database
+               SQL Analytics
+                     |
+                     v
+             Machine Learning
+           Random Forest Regressor
+                     |
+                     v
+          Prediction Evaluation
+                     |
+                     v
+             Power BI Dashboard
 ```
 
 ## Project Implementation
 
 ### 1. Bronze Layer – Data Ingestion
 
-- Connected to the Binance public market-data API.
-- Retrieved BTCUSDT hourly market data.
-- Stored raw records in JSON format.
+- Connected to the Binance Public Market Data API.
+- Retrieved BTCUSDT hourly historical market data.
+- Collected approximately 90 days of hourly data.
+- Stored raw market records in timestamped JSON files.
 
 ### 2. Silver Layer – Data Transformation
 
-- Used PySpark to process raw JSON records.
-- Converted market data into structured columns.
-- Handled missing and invalid values.
-- Converted timestamps and numeric fields.
-- Stored cleaned data in Parquet format.
+- Read raw JSON files using Pandas.
+- Combined historical market data.
+- Removed duplicate records.
+- Cleaned and validated market data.
+- Converted timestamps and numeric columns.
+- Stored processed data in Parquet format.
 
 ### 3. Gold Layer – Data Aggregation
 
-- Aggregated Bitcoin data by trading date.
+- Aggregated Bitcoin market data by trading date.
 - Calculated average opening and closing prices.
-- Identified highest and lowest prices.
-- Calculated total trading volume and trade counts.
-- Stored aggregated data in Parquet format.
+- Identified daily highest and lowest prices.
+- Calculated total trading volume and number of trades.
+- Stored daily aggregated results in Parquet format.
 
 ### 4. SQL Analytics
 
-- Used DuckDB to read Gold Parquet files.
-- Loaded aggregated data into SQLite.
-- Executed SQL queries for reporting and analysis.
+- Loaded Gold-layer data into SQLite.
+- Created and queried analytical tables.
+- Generated daily Bitcoin market summaries.
+- Analyzed average closing prices and trading volumes.
+- Performed SQL-based market analysis.
 
-## SQL Analytics Examples
+### 5. Machine Learning – Bitcoin Price Prediction
 
-- Daily Bitcoin market summary.
-- Highest average closing price.
-- High-volume trading days.
-- Overall average closing price.
-- Total number of trades.
+- Developed a Random Forest Regression model.
+- Created 12 machine learning features from historical Bitcoin data.
+- Used historical price, return, rolling statistics, and volume-related features.
+- Split the dataset into training and testing records.
+- Predicted the next-hour Bitcoin closing price.
+- Saved the trained model as a Pickle file.
 
-## Project Results
+### 6. Prediction Evaluation
 
-- Ingested 100 hourly Bitcoin market records.
-- Processed 100 records in the Silver layer.
-- Generated 5 daily Gold summary records.
-- Successfully loaded 5 records into SQLite.
-- Executed 5 SQL analytics queries successfully.
+- Evaluated model predictions against actual Bitcoin prices.
+- Calculated MAE, RMSE, and R².
+- Compared model performance with a baseline prediction.
+- Exported prediction results to CSV.
+- Stored prediction evaluation records in SQLite.
+
+### 7. Power BI Dashboard
+
+Developed an interactive Power BI dashboard titled:
+
+**Y2TekBot – Bitcoin AI Analytics Dashboard**
+
+Dashboard visuals include:
+
+- Actual vs Predicted Bitcoin Price.
+- Prediction Error Over Time.
+- Model MAE.
+- Baseline MAE.
+- Prediction vs Baseline Comparison.
+- Date slicer for interactive filtering.
+
+## Latest Project Results
+
+Latest successful master pipeline execution:
+
+| Component | Result |
+|---|---:|
+| Newly ingested hourly records | 2,160 |
+| Silver cleaned records | 2,208 |
+| Gold daily summary records | 93 |
+| AI testing records | 441 |
+| Model MAE | 416.18 |
+| Model RMSE | 581.01 |
+| R² Score | 0.9915 |
+| Baseline MAE | 295.56 |
+
+**Note:** The model's MAE is currently higher than the baseline MAE. Model improvement remains part of the project roadmap.
 
 ## Project Folder Structure
 
@@ -103,12 +143,17 @@ Y2TekBot/
 |   |-- raw/
 |   |-- processed/
 |   |-- gold/
+|   |-- analytics/
+|   |-- database/
 |
 |-- src/
-|   |-- ingestion/
 |   |-- transformation/
 |   |-- prediction/
 |   |-- analytics/
+|   |-- bitcoin_api_ingestion.py
+|
+|-- models/
+|   |-- bitcoin_price_model.pkl
 |
 |-- sql/
 |   |-- bitcoin_analytics.sql
@@ -116,12 +161,14 @@ Y2TekBot/
 |-- tests/
 |-- config/
 |-- docs/
+|-- main.py
 |-- requirements.txt
 |-- README.md
 |-- .gitignore
+|-- Y2TekBot_Dashboard.pbix
 ```
 
-## How to Run
+## How to Run the Project
 
 ### 1. Clone the repository
 
@@ -144,37 +191,43 @@ python -m venv venv
 
 ### 4. Install dependencies
 
-```bash
+```powershell
 python -m pip install -r requirements.txt
 ```
 
-### 5. Run the ingestion pipeline
+### 5. Run the complete master pipeline
 
-```bash
-python src/bitcoin_api_ingestion.py
+```powershell
+python main.py
 ```
 
-Run the transformation scripts from the project root:
+The master pipeline automatically executes:
 
-```bash
-python src/transformation/bitcoin_silver_transformation.py
-python src/transformation/bitcoin_gold_aggregation.py
-python src/load_gold_to_sqlite.py
-python src/analytics/run_sql_analytics.py
-```
+1. Binance API ingestion.
+2. Silver transformation.
+3. Gold aggregation.
+4. Gold to SQLite loading.
+5. AI price prediction.
+6. Prediction evaluation.
+
+### 6. Open the Power BI dashboard
+
+Open `Y2TekBot_Dashboard.pbix` using Microsoft Power BI Desktop and refresh the data when required.
 
 ## Future Enhancements
 
-- Build a Bitcoin price prediction model using Scikit-learn.
-- Automate workflows using Azure Data Factory.
-- Store data in Azure Data Lake Storage Gen2.
-- Implement Azure Databricks and Synapse Analytics.
-- Develop interactive Power BI dashboards.
-- Add automated data quality checks and pipeline monitoring.
+- Improve machine learning model performance.
+- Add automated data quality validation.
+- Implement pipeline logging and monitoring.
+- Integrate Azure Data Factory.
+- Store historical data in Azure Data Lake Storage Gen2.
+- Explore Azure Databricks and Synapse Analytics.
+- Add automated pipeline scheduling.
+- Explore paper trading and backtesting.
 
 ## Disclaimer
 
-This is an educational data engineering and machine learning project. It uses public market data and does not execute real cryptocurrency trades.
+This is an educational data engineering and machine learning project. It uses public cryptocurrency market data and does not execute real cryptocurrency trades.
 
 ## Author
 
