@@ -12,7 +12,7 @@ The project also includes an interactive Power BI dashboard for visualizing actu
 - **Data Processing:** Pandas, NumPy
 - **Data Ingestion:** Binance Public API, Requests
 - **Storage:** JSON, Parquet, SQLite
-- **Machine Learning:** Scikit-learn, Random Forest Regressor
+- **Machine Learning:** Scikit-learn, Random Forest Regressor, Ridge Regression
 - **Analytics:** SQL, SQLite
 - **Visualization:** Microsoft Power BI
 - **Version Control:** Git, GitHub
@@ -89,20 +89,59 @@ The project also includes an interactive Power BI dashboard for visualizing actu
 
 - Developed a Random Forest Regression model.
 - Created 12 machine learning features from historical Bitcoin data.
-- Used historical price, return, rolling statistics, and volume-related features.
-- Split the dataset into training and testing records.
-- Predicted the next-hour Bitcoin closing price.
-- Saved the trained model as a Pickle file.
+- Used historical price returns, previous closing prices, rolling statistics, trading volume, and time-based features.
+- Predicted next-hour Bitcoin price movements using percentage returns.
+- Converted predicted returns into estimated closing prices.
+- Saved the trained production model as a Pickle file.
 
 ### 6. Prediction Evaluation
 
 - Evaluated model predictions against actual Bitcoin prices.
-- Calculated MAE, RMSE, and R².
-- Compared model performance with a baseline prediction.
+- Calculated Mean Absolute Error (MAE), Root Mean Squared Error (RMSE), and R².
+- Compared model performance against a baseline that assumes the next-hour price remains unchanged.
 - Exported prediction results to CSV.
 - Stored prediction evaluation records in SQLite.
 
-### 7. Power BI Dashboard
+### 7. AI Model Experimentation
+
+Created an independent experimental model to investigate ways to improve prediction accuracy without changing the production model.
+
+Models evaluated:
+- Random Forest Regression.
+- Ridge Regression.
+- Naive baseline prediction.
+
+Experiment methodology:
+- Used chronological 60/20/20 training, validation, and testing splits.
+- Compared Random Forest and Ridge Regression on the same validation dataset.
+- Selected the Random Forest candidate for final evaluation.
+- Retrained Random Forest using the first 80% of chronological data.
+- Evaluated the final model on the untouched 20% test dataset.
+- Saved the experimental model separately as `bitcoin_price_model_experiment.pkl`.
+
+**Validation results:**
+
+| Model | Validation MAE |
+|---|---:|
+| Random Forest | 284.05 |
+| Ridge Regression | 294.74 |
+| Baseline | 280.69 |
+
+**Final unseen test results:**
+
+| Metric | Random Forest | Baseline |
+|---|---:|---:|
+| MAE | 416.18 | 295.56 |
+| RMSE | 581.01 | — |
+| R² | 0.9915 | — |
+
+**Experiment conclusion:**
+
+Random Forest performed slightly worse than the baseline on validation data and significantly worse on the final unseen test data. Therefore, the experimental model has not demonstrated a reliable improvement and has not replaced the production model.
+
+This experiment demonstrates model comparison, chronological validation, unseen-data evaluation, and awareness of model limitations.
+
+### 8. Power BI Dashboard
 
 Developed an interactive Power BI dashboard titled:
 
@@ -127,12 +166,12 @@ Latest successful master pipeline execution:
 | Silver cleaned records | 2,208 |
 | Gold daily summary records | 93 |
 | AI testing records | 441 |
-| Model MAE | 416.18 |
-| Model RMSE | 581.01 |
-| R² Score | 0.9915 |
+| Production Model MAE | 416.18 |
+| Production Model RMSE | 581.01 |
+| Production Model R² | 0.9915 |
 | Baseline MAE | 295.56 |
 
-**Note:** The model's MAE is currently higher than the baseline MAE. Model improvement remains part of the project roadmap.
+**Note:** The production model's MAE is currently higher than the baseline MAE. Improving predictive performance remains part of the project roadmap.
 
 ## Project Folder Structure
 
@@ -154,6 +193,7 @@ Y2TekBot/
 |
 |-- models/
 |   |-- bitcoin_price_model.pkl
+|   |-- bitcoin_price_model_experiment.pkl
 |
 |-- sql/
 |   |-- bitcoin_analytics.sql
@@ -210,13 +250,20 @@ The master pipeline automatically executes:
 5. AI price prediction.
 6. Prediction evaluation.
 
-### 6. Open the Power BI dashboard
+### 6. Run the independent AI experiment
+
+```powershell
+python .\src\prediction\bitcoin_price_prediction_experiment.py
+```
+
+### 7. Open the Power BI dashboard
 
 Open `Y2TekBot_Dashboard.pbix` using Microsoft Power BI Desktop and refresh the data when required.
 
 ## Future Enhancements
 
 - Improve machine learning model performance.
+- Explore additional regression and time-series forecasting models.
 - Add automated data quality validation.
 - Implement pipeline logging and monitoring.
 - Integrate Azure Data Factory.
